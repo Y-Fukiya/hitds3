@@ -3,7 +3,11 @@ TARGET_DIR = $(CARGO_DIR)/target
 STATLIB = $(TARGET_DIR)/release/libhitds3core.a
 PKG_LIBS = $(STATLIB) -lpthread -ldl -lm
 
+# Once linked, the Rust build files are removed. R CMD check then looks at the symbols of this package's
+# own C code only. The Rust standard library contains abort() and exit(), which hitds3 does not call:
+# a Rust panic during a computation is caught in lib.rs and becomes an ordinary R error.
 all: $(SHLIB)
+	rm -rf $(TARGET_DIR)
 $(SHLIB): $(STATLIB)
 
 $(STATLIB): $(CARGO_DIR)/src/lib.rs $(CARGO_DIR)/Cargo.toml
