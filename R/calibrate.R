@@ -59,17 +59,20 @@ fit_null <- function(beta, se) {
 #'   tail probability. That avoids the too small P values of the plug-in with few negative
 #'   controls, at the price of being conservative there. It assumes that the negative controls
 #'   are independent: if they are correlated, P values are still too small.
-#' @return data.table: beta, se (NA if `propagate`), hr, lcl, ucl, p.
+#' @return data.table: beta, se (NA if `propagate`), hr, lcl, ucl, p. All NA where `beta` or `se` is
+#'   not finite or `se` is not above 0.
 #' @export
 calibrate <- function(beta, se, null, propagate = FALSE) {
   z <- qnorm(0.975); se <- same_length(beta, se)
+  bad <- !(is.finite(beta) & is.finite(se) & se > 0)
+  beta[bad] <- NA_real_; se[bad] <- NA_real_
   if (!propagate) {
     b <- beta - null$delta; s <- sqrt(se^2 + null$omega^2)
     return(data.table(beta = b, se = s, hr = exp(b), lcl = exp(b - z * s), ucl = exp(b + z * s),
                       p = 2 * pnorm(-abs(b / s))))
   }
   mx <- null_mix(null)
-  ok <- which(is.finite(beta) & is.finite(se))
+  ok <- which(!bad)
   cdf <- function(x) {                                # P(true log HR <= x)
     r <- numeric(length(ok))
     for (i in seq_along(mx$w)) r <- r + mx$w[i] * pnorm((x - beta[ok] + mx$d[i]) / sqrt(se[ok]^2 + mx$v[i]))
@@ -97,8 +100,9 @@ calibrate <- function(beta, se, null, propagate = FALSE) {
 # Uncertainty of the null as a normal mixture: weights w, means d, variances v.
 # Given omega, delta is normal. Omega runs over (0, Inf) on a log grid: with a flat prior its
 # upper tail falls only as a power, and with few negative controls that tail matters.
+# With many controls log omega has a posterior SD of about 1 / sqrt(2 n), so the step shrinks with n.
 null_mix <- function(null) {
-  om <- exp(seq(log(min(null$se)) - 12, log(max(null$se, sd(null$beta))) + 14, by = 0.15))
+  om <- exp(seq(log(min(null$se)) - 12, log(max(null$se, sd(null$beta))) + 14, by = min(0.05, 0.2 / sqrt(length(null$beta)))))
   g <- vapply(om, function(o) {
     v <- null$se^2 + o^2; w <- sum(1 / v); d <- sum(null$beta / v) / w
     c(d, 1 / w, -0.5 * sum(log(v) + (null$beta - d)^2 / v) - 0.5 * log(w))

@@ -1,6 +1,6 @@
 Package: hitds3
 Title: High-Throughput Target Trial Emulation for Drug Safety Signal Screening
-Version: 0.8.0
+Version: 0.8.1
 Authors@R: person("Yoshihiro", "Fukiya", role = c("aut", "cre"), email = "Y-Fukiya@users.noreply.github.com")
 Description: Unofficial, independent implementation of the six-step HiT-DS3 framework
     (Dai et al. 2026, iScience, doi:10.1016/j.isci.2026.118506): new-user

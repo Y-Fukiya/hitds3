@@ -18,7 +18,8 @@ controls, at the price of being conservative there. It assumes that the negative
 are independent: if they are correlated, P values are still too small.}
 }
 \value{
-data.table: beta, se (NA if \code{propagate}), hr, lcl, ucl, p.
+data.table: beta, se (NA if \code{propagate}), hr, lcl, ucl, p. All NA where \code{beta} or \code{se} is
+not finite or \code{se} is not above 0.
 }
 \description{
 Step 5b: calibrated estimate, 95\% CI and two-sided P

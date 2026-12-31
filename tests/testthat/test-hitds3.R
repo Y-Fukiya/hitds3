@@ -710,3 +710,23 @@ test_that("both_calibrations needs the paper's rule and the calibration without 
   sh <- shrink_semibayes(c(b, .2), c(rep(.3, 40), .06)); a <- calibrate(sh$beta[41], sh$se[41], n0); z <- calibrate(.2, .06, fit_null(b, rep(.3, 40)), propagate = TRUE)
   expect_gt(a$lcl, 1); expect_lt(z$lcl, 1)
 })
+
+test_that("the integration over omega stays exact with many negative controls", {
+  for (n in c(40, 84, 300, 2000)) {
+    set.seed(n); b <- rnorm(n, .05, .2); s <- rep(.01, n); nu <- fit_null(b, s)
+    lpost <- function(o) vapply(o, function(o) { v <- s^2 + o^2; w <- sum(1 / v); d <- sum(b / v) / w; -.5 * sum(log(v) + (b - d)^2 / v) - .5 * log(w) }, 0)
+    d <- mean(b); r <- nu$omega * exp(c(-10, 10) / sqrt(2 * n)); top <- lpost(nu$omega)      # equal s: delta | omega is centred at the mean
+    f <- function(o, x) exp(lpost(o) - top) * pnorm(-(x - d) / sqrt(.05^2 + o^2 + (s[1]^2 + o^2) / n))
+    I <- function(g) integrate(g, r[1], r[2], rel.tol = 1e-10, subdivisions = 1000)$value
+    x <- c(.2, .4, .6); p <- vapply(x, function(x) 2 * I(function(o) f(o, x)), 0) / I(function(o) exp(lpost(o) - top))
+    expect_equal(calibrate(x, .05, nu, TRUE)$p, p, tolerance = 1e-3)
+  }
+})
+
+test_that("calibrate gives NA for standard errors that are not above 0", {
+  set.seed(1); nu <- fit_null(rnorm(40, 0, .2), rep(.1, 40))
+  for (pr in c(FALSE, TRUE)) {
+    z <- calibrate(rep(.5, 5), c(.1, 0, -.1, NA, Inf), nu, pr); one <- calibrate(.5, .1, nu, pr)
+    expect_equal(z[1], one); expect_true(all(is.na(as.matrix(z[2:5])))); expect_equal(nrow(z), 5)
+  }
+})
