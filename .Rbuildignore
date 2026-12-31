@@ -1,0 +1,13 @@
+^src/rust/target$
+^src/.*\.(o|so)$
+^.*\.Rproj$
+^\.Rproj\.user$
+^\.git$
+^\.github$
+^\.gitignore$
+^LICENSE\.md$
+^README\.ja\.md$
+^CITATION\.cff$
+^workflow$
+^validation$
+^docs$

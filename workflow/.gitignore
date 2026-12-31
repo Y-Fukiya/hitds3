@@ -1,0 +1,5 @@
+_targets/
+data/*.duckdb*
+output/
+report.html
+report_files/

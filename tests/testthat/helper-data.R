@@ -1,0 +1,8 @@
+s <- simulate_ehr(n = 2500, n_codes = 160, n_signals = 8, n_nco = 30, seed = 11)
+cohort_of <- function(pt = s$patients, rx = s$rx, dx = s$dx, en = s$encounters, ...)
+  build_cohort(pt, rx, dx, en, covariate_dx = s$covariate_dx, covariate_rx = s$covariate_rx, ...)
+co <- cohort_of()
+covs <- c("age", "sex", names(s$covariate_dx), names(s$covariate_rx))
+oc <- suppressWarnings(build_outcomes(s$dx, co, min_events = 3, always = s$truth[nco == TRUE, code]))
+ps <- fit_ps(co, covs)
+scr <- function(...) suppressWarnings(screen_outcomes(...))

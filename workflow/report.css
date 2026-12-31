@@ -1,0 +1,4 @@
+table { font-size: 0.82em; font-variant-numeric: tabular-nums; }
+td, th { white-space: nowrap; vertical-align: top; }
+td:nth-child(2), td:first-child { white-space: normal; }
+table { display: block; overflow-x: auto; }

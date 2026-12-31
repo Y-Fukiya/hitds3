@@ -1,0 +1,10 @@
+scenario,main,design,ps_model,trim,caliper,tau2
+main,TRUE,base,shared,truncate,0.2,0.25
+index_year,FALSE,index_year,shared,truncate,0.2,0.25
+lag_30d,FALSE,lag_30d,shared,truncate,0.2,0.25
+first_year,FALSE,first_year,shared,truncate,0.2,0.25
+nco_no_fracture,FALSE,nco_no_fracture,shared,truncate,0.2,0.25
+refit_ps,FALSE,base,refit,truncate,0.2,0.25
+no_trim,FALSE,base,shared,none,0.2,0.25
+narrow_caliper,FALSE,base,shared,truncate,0.1,0.25
+wide_prior,FALSE,base,shared,truncate,0.2,1

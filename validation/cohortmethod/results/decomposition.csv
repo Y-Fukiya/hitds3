@@ -1,0 +1,17 @@
+set,covariates,calibration,false_pct,mc_se,found_pct,found_mc_se
+hidden,known,"shrunk, null taken as known (paper)",2.9,0.4,91.7,2.4
+hidden,known,"not shrunk, null taken as known",2.8,0.4,91.7,2.4
+hidden,known,"shrunk, null uncertain",2.4,0.4,90,2.4
+hidden,known,"not shrunk, null uncertain (calraw)",2.4,0.4,88.3,2.4
+hidden,all,"shrunk, null taken as known (paper)",3.3,0.4,94.2,1.9
+hidden,all,"not shrunk, null taken as known",3.4,0.4,94.2,1.9
+hidden,all,"shrunk, null uncertain",2.6,0.4,93.3,2
+hidden,all,"not shrunk, null uncertain (calraw)",3,0.4,93.3,2
+rare,known,"shrunk, null taken as known (paper)",11.9,1.1,95,1.1
+rare,known,"not shrunk, null taken as known",7.7,1.5,90,1.5
+rare,known,"shrunk, null uncertain",3.3,0.5,90,1.4
+rare,known,"not shrunk, null uncertain (calraw)",1.2,0.4,84.7,1.8
+rare,all,"shrunk, null taken as known (paper)",7.5,0.8,98,0.8
+rare,all,"not shrunk, null taken as known",6.3,1.2,95,1.2
+rare,all,"shrunk, null uncertain",1.1,0.2,93.3,1.3
+rare,all,"not shrunk, null uncertain (calraw)",0.4,0.2,89,1.5

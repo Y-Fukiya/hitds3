@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+title: "hitds3: unofficial R and Rust implementation of HiT-DS3"
+message: "Please cite the original paper (see references) and, if you used this software, this repository."
+type: software
+authors:
+  - family-names: Fukiya
+    given-names: Yoshihiro
+version: 0.8.0
+license: MIT
+repository-code: "https://github.com/Y-Fukiya/hitds3"
+references:
+  - type: article
+    title: "High-throughput target trial emulation for drug safety signal screening"
+    journal: iScience
+    year: 2026
+    doi: 10.1016/j.isci.2026.118506
+    authors:
+      - family-names: Dai
+        given-names: Hao
+      - name: "et al."

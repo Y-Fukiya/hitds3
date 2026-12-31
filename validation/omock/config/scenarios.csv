@@ -1,0 +1,6 @@
+scenario,main,design,ps_model,trim,caliper,tau2
+main,TRUE,base,shared,truncate,0.2,0.25
+year,FALSE,year,shared,truncate,0.2,0.25
+lag_30d,FALSE,lag_30d,shared,truncate,0.2,0.25
+vs_B,FALSE,vs_B,shared,truncate,0.2,0.25
+refit,FALSE,base,refit,truncate,0.2,0.25

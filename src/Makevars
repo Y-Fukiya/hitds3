@@ -1,0 +1,14 @@
+CARGO_DIR = ./rust
+TARGET_DIR = $(CARGO_DIR)/target
+STATLIB = $(TARGET_DIR)/release/libhitds3core.a
+PKG_LIBS = $(STATLIB) -lpthread -ldl -lm
+
+all: $(SHLIB)
+$(SHLIB): $(STATLIB)
+
+$(STATLIB): $(CARGO_DIR)/src/lib.rs $(CARGO_DIR)/Cargo.toml
+	PATH="$$PATH:$$HOME/.cargo/bin" cargo build --release --offline --manifest-path $(CARGO_DIR)/Cargo.toml --target-dir $(TARGET_DIR)
+
+clean:
+	rm -rf $(SHLIB) $(OBJECTS) $(TARGET_DIR)
+.PHONY: all clean

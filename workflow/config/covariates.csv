@@ -1,0 +1,8 @@
+kind,name,value
+dx,peptic_ulcer,^4027663$
+dx,chronic_sinusitis,^257012$
+dx,bronchitis,^260139$
+dx,otitis,^372328$
+dx,viral_sinusitis,^40481087$
+dx,viral_pharyngitis,^4112343$
+dx,strep,^28060$

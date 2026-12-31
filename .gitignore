@@ -1,0 +1,11 @@
+src/rust/target/
+src/*.o
+src/*.so
+*.Rcheck/
+*.tar.gz
+.Rproj.user/
+.Rhistory
+.DS_Store
+validation/omock/reps/
+validation/cohortmethod/runs/
+*.duckdb*

@@ -1,0 +1,229 @@
+---
+title: "薬剤安全性スクリーニング（HiT-DS3）"
+format:
+  html:
+    embed-resources: true
+    toc: true
+    toc-title: 目次
+    toc-location: left
+    page-layout: full
+    css: report.css
+execute:
+  echo: false
+  warning: false
+---
+
+```{r}
+library(targets); library(data.table)
+tar_load(c(main_fit, main_data, estimates, stages, signals, not_estimable, balance, arms, balance_plot, overlap_plot, messages, prov, designs, scenarios, nco))
+tab <- function(x, names) knitr::kable(x, digits = 3, col.names = names, row.names = FALSE)
+num <- function(x, d = 2) formatC(x, format = "f", digits = d)
+ci <- function(h, l, u) ifelse(is.na(h), "推定不能", paste0(num(h), "\u00a0(", num(l), "\u2013", num(u), ")"))
+raw <- function(b, s) ci(exp(b), exp(b - 1.96 * s), exp(b + 1.96 * s))
+P <- function(p) ifelse(is.na(p), "", ifelse(p < .001, formatC(p, format = "e", digits = 1), num(p, 3)))
+fit <- main_fit$fit
+spec <- designs[[main_fit$settings$design]]
+# 名称や正規表現の記号が、Markdownとして解釈されないようにする
+md <- function(x) gsub("([][\\\\`*_{}()#+!<>^~$@-])", "\\\\\\1", x)
+for (d in list(estimates, signals, not_estimable)) set(d, j = "concept_name", value = md(d$concept_name))
+messages[, message := md(message)]; nco$reason <- md(nco$reason)
+e <- estimates[main == TRUE]; sig <- signals[in_main == TRUE]
+one_arm <- not_estimable[main == TRUE & is_nco == FALSE & events_only_in == "treated"]; strong <- one_arm[harm_q < .1]
+one_more <- setdiff(not_estimable[main == FALSE & is_nco == FALSE & events_only_in == "treated" & harm_q < .1, code], strong$code)
+bullet <- function(x) cat(paste0("- ", x, "\n"), sep = "")
+```
+
+```{r}
+#| results: asis
+b <- character()
+if (is.na(prov$commit)) b <- c(b, "このプロジェクトはGitで管理されていません。設定をいつ決めたか確認できません。") else
+  if (length(prov$uncommitted)) b <- c(b, paste0("コミットされていない設定があります: ", paste(unlist(prov$uncommitted), collapse = "、")))
+if (any(grepl("^demo only", nco$reason))) b <- c(b, "陰性対照は動作確認用です（nco.csvのreasonに「demo only」とあります）。較正の結果に意味はありません。")
+if (length(b)) { cat("::: {.callout-warning title=\"この報告書を使う前に\"}\n\n"); bullet(b); cat("\n:::\n") }
+```
+
+## 結果の要約
+
+```{r}
+#| results: asis
+bullet(c(
+  sprintf("主解析では、陰性対照%d件を除く%d転帰を調べ、**優先シグナルは%d件**でした。そのうち、縮約せず陰性対照の推定誤差も含めた較正でも基準を満たした（**両較正で一致**した）ものは%d件です。", sum(e$is_nco), sum(!e$is_nco), nrow(sig), sum(sig$main_both_cal)),
+  sprintf("マッチング後に治療群だけで発症し、ハザード比を計算できなかった転帰は%d件です。そのうち%d件は、治療群に偏っている可能性があります（harm_q < 0.1）。**この種の転帰は、上の優先シグナルには入りません。**", nrow(one_arm), nrow(strong)),
+  sprintf("主解析では優先されず、感度分析だけで優先された転帰は%d件です。", nrow(signals) - nrow(sig)),
+  if (length(one_more)) sprintf("治療群だけで発症し、感度分析だけでharm_q < 0.1になった転帰が%d件あります: %s", length(one_more), paste(one_more, collapse = "、"))))
+```
+
+この結果は、詳しく調べる候補の順位付けです。偽発見率は制御していません。因果関係や安全性の結論には使えません。`r if (length(spec$exclude)) "調べていない診断コードもあります（方法の要点）。"`優先シグナルがないことは、安全であることを意味しません。
+
+## 方法の要点
+
+- **対象期間:** `r spec$cohort$study_start`〜`r spec$cohort$study_end`に治療群か対照群の薬を始めた人
+- **転帰:** 追跡中に初めて記録された人が（既往例を除く前の集計で）`r spec$min_events`人以上の診断コード。`r fit$stages[["screened"]]`コードのうち`r fit$stages[["enough_events"]]`件が該当（陰性対照は人数を問わず含む）
+- **調べていない診断コード（主解析）:** `r if (length(spec$exclude)) paste0("正規表現 \x60", spec$exclude, "\x60 に当たるコード（陰性対照を除く）", if (spec$cohort$code_system == "icd10cm" && spec$exclude == "^[STV-Z]") "。骨折などの外傷（S章）、アナフィラキシーや薬の中毒（T章）、外因、保健サービスとの接触にあたり、論文と同じ除外です。**これらの病気については、主解析から何も言えません**" else "", "。") else "なし。"`
+- **優先シグナルの規則（論文の方法）:** 次の3つをすべて満たす転帰
+    1. 縮約したPSMのHRの95%信頼区間の下限が1を超える
+    2. 縮約したIPTWのHRの95%信頼区間の下限が1を超える
+    3. 縮約したPSMのHRを陰性対照で較正した値の95%信頼区間の下限が1を超える
+- **両較正で一致（論文にない追加の規則）:** 優先シグナルのうち、縮約せず、陰性対照の推定誤差も含めて較正したHRの95%区間の下限も1を超える転帰。陰性対照の推定が粗いときに増える偽シグナルを減らす代わりに、弱い影響は見逃しやすくなる。**偶然による偽シグナルは減らないので、一致しても本物とは限らない**
+
+## 対象者（主解析）
+
+治療群は`r md(paste(spec$cohort$treated, collapse = "、"))`、対照群は`r md(paste(spec$cohort$comparator, collapse = "、"))`の新規使用者です。
+
+```{r}
+a <- copy(arms)
+tab(a[, .(ifelse(arm == "treated", "治療群", "対照群"), n, num(age_mean, 1), num(female_pct, 1), paste0(num(year_median, 0), "（", num(year_q1, 0), "〜", num(year_q3, 0), "）"), paste0(num(fu_median_days, 0), "（", num(fu_q1, 0), "〜", num(fu_q3, 0), "）"), num(person_years, 0))],
+    c("群", "人数", "平均年齢", "女性（%）", "開始年の中央値（四分位範囲）", "追跡日数の中央値（四分位範囲）", "人年"))
+```
+
+`r if (arms[arm == "treated", n] > arms[arm == "comparator", n]) "**治療群のほうが対照群より多いため、1:1マッチングでは治療群の一部しか使えません。PSMの結果は、治療群全体での効果とは言えません。**"`
+
+```{r}
+at <- attr(main_data$cohort, "attrition")
+lab <- c(new_users = "新規使用者", single_class_start = "同じ日に両群の薬を始めていない", in_patients = "患者の表にある", adult = "年齢の条件を満たす", not_excluded = "除外基準に当たらない",
+         history_before_index = "開始前の記録が十分にある", followed = "開始後の追跡がある", followed_after_lag = "ラグ期間のあとも追跡がある")
+nm <- ifelse(names(at) %in% names(lab), lab[names(at)], paste0("組み入れ条件: ", sub("^has_", "", names(at))))
+tab(data.frame(nm, unname(at)), c("段階（上から順に適用）", "残った人数"))
+```
+
+## 傾向スコアの重なり
+
+```{r}
+#| fig-width: 7
+#| fig-height: 3
+overlap_plot
+```
+
+## 共変量のバランス
+
+主解析と同じ設定（キャリパー、重みの打ち切り）を全コホートに当てた標準化差です。破線は±0.10です。
+
+```{r}
+#| fig-width: 7
+#| fig-height: 5
+balance_plot
+```
+
+転帰ごとの解析では既往例を除くので、既往例の多い転帰ではバランスが大きく変わることがあります。最大の標準化差が0.10以上だった転帰は、陰性対照を含む`r nrow(e)`件のうちPSMで`r sum(e$psm_smd >= .1, na.rm = TRUE)`件、IPTWで`r sum(e$iptw_smd >= .1, na.rm = TRUE)`件です。`r w <- e[pmax(psm_smd, iptw_smd) >= .1][order(-pmax(psm_smd, iptw_smd))]; if (nrow(w)) paste0("差の大きい順に、", paste(head(paste0(w$code, "（", w$concept_name, "、", num(pmax(w$psm_smd, w$iptw_smd)), "）"), 10), collapse = "、"), if (nrow(w) > 10) "など", "です。")`
+
+`r y <- main_data$cohort$index_year; k <- main_data$cohort$treat == 1; v <- (var(y[k]) + var(y[!k])) / 2; if (!any(c("index_year", "index_year_group", "index_year_cat") %in% spec$baseline) && v > 0) paste0("**開始年は、主解析の傾向スコアに入れていません**（調整前の標準化差は", num((mean(y[k]) - mean(y[!k])) / sqrt(v)), "）。上の図と件数には含まれません。差が大きいときは、時代による診療の変化が結果に混ざります。", if (any(vapply(designs[unique(scenarios$design)], function(d) any(grepl("^index_year", d$baseline)), NA))) "開始年を入れた感度分析と見比べてください。" else "開始年を入れた感度分析を加えてください（READMEのindex\\_year\\_cat）。")`
+
+標準化差は平均の差だけを見ます。年齢や開始年の影響が直線でない場合、差が0に近くても交絡が残ることがあります。
+
+## 陰性対照と較正（主解析）
+
+```{r}
+#| results: asis
+bullet(c(sprintf("推定できた陰性対照: %d件", fit$null$n),
+  sprintf("系統誤差の中心: HR %.3f（論文の方法、縮約後）、%.3f（縮約前）", exp(fit$null$delta), exp(fit$null_raw$delta)),
+  sprintf("系統誤差の広がり ω: %.3f（縮約後）、%.3f（縮約前）", fit$null$omega, fit$null_raw$omega)))
+```
+
+ωが0に近くても、系統誤差がないとは言えません。陰性対照の推定が粗いと検出できません（縮約前の標準誤差の中央値は`r num(median(e[is_nco == TRUE, psm_se], na.rm = TRUE))`）。
+
+```{r}
+k <- e[is_nco == TRUE][order(psm_beta)]
+tab(k[, .(code, concept_name, nco$reason[match(code, nco$code)], psm_ev1, psm_ev0, raw(psm_beta, psm_se))], c("コード", "名称", "選んだ理由", "治療群の発症", "対照群の発症", "PSMのHR（較正前）"))
+```
+
+## 優先シグナル（主解析）
+
+```{r}
+#| results: asis
+w <- messages[scenario == main_fit$scenario & grepl("^(Shrinkage|PSM|IPTW|Only|Propensity)", warning), message]
+if (length(w)) { cat("::: {.callout-note title=\"読むときの注意\"}\n\n"); bullet(w); cat("\n:::\n\n") }
+```
+
+```{r}
+#| results: asis
+py <- function(n, t) paste0(n, " / ", num(t / 365.25, 0))
+show <- function(d) tab(d[, .(code, concept_name, ifelse(both_calibrations, "一致", ifelse(prioritized, "優先", "")), psm_pairs, py(psm_ev1, psm_pt1), py(psm_ev0, psm_pt0), raw(psm_beta, psm_se), raw(iptw_beta, iptw_se), ci(cal_hr, cal_lcl, cal_ucl), ci(calraw_hr, calraw_lcl, calraw_ucl), P(calraw_q), num(psm_hr_mean), num(stability), ifelse(balanced, "○", "×"), paste0(num(e_value), " (", num(e_value_ci), ")"), num(excess_per_1000py))],
+  c("コード", "名称", "判定", "ペア数", "治療群の発症/人年", "対照群の発症/人年", "PSM HR", "IPTW HR", "較正後HR", "縮約なし較正HR", "q値", "平均HR", "再現割合", "バランス", "E値", "超過"))
+if (nrow(sig)) print(show(e[match(sig$code, code)])) else cat("主解析の基準を満たした転帰はありません。\n")
+```
+
+## 治療群だけで発症した転帰（主解析）
+
+```{r}
+#| results: asis
+if (nrow(one_arm)) print(tab(one_arm[order(harm_p)][seq_len(min(20, .N)), .(code, concept_name, psm_ev1, psm_ev0, crude_ev1, crude_ev0, P(harm_p), P(harm_q))],
+  c("コード", "名称", "治療群（マッチング後）", "対照群（マッチング後）", "治療群（全体）", "対照群（全体）", "harm_p", "harm_q"))) else cat("該当する転帰はありません。\n")
+```
+
+ハザード比を計算できないため、優先シグナルの判定から外れた転帰です（上位20件まで）。harm_pは系統誤差を補正していません。追跡を最後の受診日で打ち切った場合は、受診間隔の違いだけで小さくなることがあります。
+
+## 感度分析
+
+```{r}
+same <- function(a, b) identical(a, b) || isTRUE(all.equal(a, b))
+say <- function(x) if (is.null(x)) "なし" else if (!length(x)) "なし" else md(paste(unlist(x), collapse = "、"))
+diff_of <- function(d) {
+  o <- setdiff(union(names(d), names(spec)), c("design", "cohort")); o <- o[!mapply(same, d[o], spec[o])]
+  k <- union(names(d$cohort), names(spec$cohort)); k <- k[!vapply(k, function(v) same(d$cohort[[v]], spec$cohort[[v]]), NA)]
+  r <- c(if (length(o)) paste0(md(o), " = ", vapply(d[o], say, "")), if (length(k)) paste0(md(k), " = ", vapply(k, function(v) say(d$cohort[[v]]), "")))
+  if (length(r)) paste(r, collapse = "；") else "主解析と同じ"
+}
+u <- unique(scenarios$design)
+tab(data.frame(md(u), vapply(designs[u], diff_of, "")), c("設計", "主解析の設計から変えた点"))
+```
+
+```{r}
+n <- dcast(stages, factor(scenario, unique(scenario)) ~ factor(stage, unique(stage)), value.var = "n")
+s <- scenarios[match(n[[1]], scenarios$scenario), ]
+bal <- estimates[, .(psm = sum(psm_smd >= .1, na.rm = TRUE), iptw = sum(iptw_smd >= .1, na.rm = TRUE)), by = scenario][match(s$scenario, scenario)]
+tab(data.frame(md(s$scenario), md(s$design), s$ps_model, s$trim, s$caliper, s$tau2, n$enough_events, n$psm_estimable, n$both, n$prioritized, n$both_calibrations, bal$psm, bal$iptw), c("シナリオ", "設計", "PS", "重み", "キャリパー", "τ²", "転帰", "推定可能", "両方で有意", "優先", "両較正で一致", "不均衡（PSM）", "不均衡（IPTW）"))
+```
+
+PSは傾向スコアのモデル（sharedは全転帰で共通、refitは転帰ごとに当て直し）、「重み」はIPTWの重みの打ち切り方、キャリパーはマッチングで許すPSの差、τ²は縮約の弱さ（大きいほど縮約しない）です。「転帰」と「推定可能」は陰性対照を含みます。「両方で有意」は、陰性対照を除き、優先シグナルの規則の1と2を満たした転帰の数です。「不均衡」は、最大の標準化差が0.10以上だった転帰の数です。不均衡の多いシナリオの結果は、裏付けとしては弱くなります。外した陰性対照は、そのシナリオでは転帰としても調べていません。
+
+シナリオどうしは同じデータを使うので、多くのシナリオで優先されても独立した再現にはなりません。どのシナリオも、測定していない交絡、治療の中止や切り替え（ITTで解析しています）、受診頻度の違いは調べていません。
+
+```{r}
+#| results: asis
+if (nrow(signals)) print(tab(signals[, .(code, concept_name, ifelse(main_both_cal, "両較正で一致", ifelse(in_main, "優先", "いいえ")), paste0(n_prioritized, "/", n_scenarios), paste0(n_both_cal, "/", n_scenarios), n_balanced, ifelse(code %in% e$code, ci(main_hr, main_lcl, main_ucl), "主解析では調べていない"), paste0(num(hr_min), "〜", num(hr_max)))],
+  c("コード", "名称", "主解析での判定", "優先されたシナリオ", "両較正で一致したシナリオ", "優先のうちバランスがとれたもの", "主解析の較正後HR", "シナリオ間の較正後HRの範囲"))) else cat("どのシナリオでも、優先シグナルはありませんでした。\n")
+```
+
+`r if (nrow(signals)) "「優先されたシナリオ」の分母は、その転帰を調べたシナリオの数です。人数の条件や除外の設定で調べなかったシナリオは数えません。"`
+
+## リスク上昇側の上位20転帰（主解析）
+
+```{r}
+#| results: asis
+top <- e[is_nco == FALSE & cal_hr > 1][order(cal_p)][seq_len(min(20, .N))]
+if (nrow(top)) print(show(top)) else cat("較正後HRが1を超えた転帰はありません。\n")
+```
+
+並び順は較正後のP値です。優先の基準を満たさない転帰も含みます。
+
+## 表の読み方
+
+| 列 | 意味 |
+|---|---|
+| PSM | 傾向スコアの近い治療群と対照群の人を1対1で組にして比べる方法 |
+| IPTW | 傾向スコアから計算した重みをつけて、全員で比べる方法 |
+| 縮約 | 発症の少ない転帰の極端な値を、全転帰の平均に近づける補正 |
+| harm_p | 治療群の人が先に発症した組が、偶然とは考えにくいほど多いかを見る片側の検定のP値。相手がまだ観察中だった組だけを数えるので、表の発症数とは一致しない。大きくても、安全とは言えない |
+| harm_q | harm_pのBenjamini-Hochberg q値 |
+| PSM HR、IPTW HR | 縮約も較正もしていない推定値と95%信頼区間 |
+| 判定 | 「一致」は両較正で一致した優先シグナル、「優先」は縮約なしの較正では基準を満たさない優先シグナル、空欄は基準を満たさないもの |
+| 発症/人年 | マッチングした集団での発症者数と追跡人年 |
+| 較正後HR | PSMの推定値を縮約し、陰性対照で較正した値（論文の方法） |
+| 縮約なし較正HR | 縮約せず、陰性対照の推定誤差も含めて較正した値と95%区間。区間が1を含む優先シグナルは、陰性対照の推定誤差を無視したことや、先に縮約したことによる見かけの結果かもしれない |
+| q値 | 縮約前の推定値を較正したP値のBenjamini-Hochberg q値。両側なので、向きはHRで見る |
+| 平均HR | マッチングの乱数を変えた`r spec$n_seeds + 1`回のPSM HRの幾何平均 |
+| 再現割合 | 乱数を変えてもPSMの基準を満たした割合。真のシグナルである確率ではない |
+| バランス | PSMとIPTWの最大の標準化差が、どちらも0.10未満なら○ |
+| E値 | 較正後HRをすべて未測定交絡で説明するには、その交絡因子が治療と転帰の両方に、少なくともこの大きさのリスク比で関連する必要がある。括弧内は信頼限界の1に近い側についての値で、1.00なら偶然でも説明できる。発症リスクが15%を超える転帰では、HRをリスク比に近い値へ直してから計算するので、HRが同じでもE値は小さくなる |
+| 超過 | 1000人年あたり。対照群の発生率×（較正後HR−1） |
+
+## 解析中の警告
+
+```{r}
+#| results: asis
+if (nrow(messages)) print(tab(messages[, .(md(paste(scenario, collapse = "、"))), by = message], c("内容", "シナリオ"))) else cat("警告はありませんでした。\n")
+```
+
+## 実行環境
+
+hitds3 `r prov$hitds3`、`r prov$r`、コミット `r prov$commit`。入力ファイルのハッシュとパッケージの版は `output/provenance.json` にあります。
