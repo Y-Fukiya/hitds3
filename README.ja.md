@@ -21,7 +21,7 @@ Rscript "$EX/run_simulated.R"
 Rscript "$EX/run_omop_gibleed.R" <GiBleedのCSVフォルダ>
 ```
 
-v0.8.0はLinux（R 4.3.3とR 4.6.2、duckdb 2.0.1）で確認しました。macOSは、この公開前のv0.5.0の導入と全テストをApple Silicon、R 4.6.2で確認済みです。Windowsは対象外です。
+v0.8.0はLinux（R 4.3.3とR 4.6.2、duckdb 2.0.1）で確認しました。macOS（Apple Silicon）でも、GitHub Actionsでパッケージの検査と全テストが通っています。Windowsは対象外です。
 
 ## 入力
 
