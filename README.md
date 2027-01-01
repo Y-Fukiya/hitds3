@@ -61,7 +61,7 @@ fit
 - Hidden confounding stays unless the negative controls share it. The choice of controls needs clinical judgment.
 - Patients stay in the group of their first drug, even after stopping or switching.
 - If follow-up ends at the last visit, groups with different visit frequency are compared unfairly. Use known observation periods where you can.
-- The paper's supplementary code lists were not available, so you supply the codes.
+- No code lists are included, so you supply the codes. The paper's 84 negative controls are in its Table S3 (on [PubMed Central](https://pmc.ncbi.nlm.nih.gov/articles/PMC13915000)); see its supplement for the rest.
 - Default settings follow the paper and skip ICD-10-CM chapters S, T and V–Z, which include fractures and anaphylaxis. Change `exclude` to screen them.
 
 The [Japanese README](README.ja.md) documents every choice that the paper leaves open.
